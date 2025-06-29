@@ -1,0 +1,11 @@
+M1fnws&s
+
+When loading scroll to bottom
+
+Warning: Username can be easily decrypted if known (In case of easy secret Key) (Check if is sent anywhere unencrypted)
+
+UI upgrade
+
+profile Options: Reset password, different screen for Register and Login
+
+UI testing on all platform/scaling
