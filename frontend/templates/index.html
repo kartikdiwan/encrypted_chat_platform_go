@@ -129,6 +129,15 @@
         background: rgba(0, 255, 0, 0.3);
       }
 
+      .disabled {
+        opacity: 0.1;
+        cursor: not-allowed;
+      }
+
+      .no-pointer {
+        pointer-events: none;
+      }
+
     </style>
   </head>
   
@@ -177,36 +186,45 @@
         </div>
 
         <div id="chat-box" class="flex-1 rounded p-4 overflow-y-auto border border-green-500 mb-2"></div>
-          <div class="flex items-end space-x-2 relative">
-            <!-- Text Area Wrapper to position emoji button -->
-            <div class="relative flex-grow flex items-end">
-              <!-- Text Area -->
-              <textarea
-                id="message-input"
-                rows="1"
-                placeholder="Type message..."
-                class="w-full bg-black text-green-400 placeholder-green-600 p-2 border border-gray-600 rounded-l resize-none overflow-hidden font-mono pr-10"
-                style="max-height: 150px;"
-              ></textarea>
 
-              <!-- Emoji Button inside the text area -->
-              <button
-                id="emoji-btn"
-                class="absolute top-3 right-2"
-                style="background: none; border: none; padding: 0; margin: 0; cursor: pointer;"
-              >
-                <img src="{{url_for('static', filename='green_smiley.png')}}" alt="Emoji Picker" style="width: 20px; height: 20px; object-fit: contain;">
-              </button>
-            </div>
+        <div id="input-section" class="flex items-end space-x-2 relative">
 
-            <!-- Send Button -->
-            <button id="send-btn" class="self-end px-4 py-2 border border-green-500 bg-gray-700 hover:bg-green-500 hover:text-black rounded">
-              Send
+          <!-- Text Area Wrapper -->
+          <div class="relative flex-grow flex items-end">
+            <textarea
+              id="message-input"
+              rows="1"
+              placeholder="Type message..."
+              class="w-full bg-black text-green-400 placeholder-green-600 p-2 border border-gray-600 rounded-l resize-none overflow-hidden font-mono pr-10 disabled:opacity-50"
+              style="max-height: 150px; cursor: not-allowed;"
+              disabled
+            ></textarea>
+
+            <!-- Emoji Button inside the text area -->
+            <button
+              id="emoji-btn"
+              class="absolute top-3 right-2 disabled:opacity-50"
+              style="background: none; border: none; padding: 0; margin: 0; cursor: not-allowed;"
+              disabled
+            >
+              <img src="{{ url_for('static', filename='green_smiley.png') }}" alt="Emoji Picker" style="width: 20px; height: 20px; object-fit: contain;">
             </button>
-
-            <!-- Emoji Picker Container -->
-            <div id="emoji-picker" class="absolute bottom-12 right-0 hidden z-50"></div>
           </div>
+
+          <!-- Send Button -->
+          <button
+            id="send-btn"
+            class="self-end px-4 py-2 border border-green-500 rounded disabled:opacity-50"
+            style="cursor: not-allowed;"
+            disabled
+          >
+            Send
+          </button>
+
+          <!-- Emoji Picker Container -->
+          <div id="emoji-picker" class="absolute bottom-12 right-0 hidden z-50"></div>
+        </div>
+
         </div>
       </div>
     </div>
@@ -323,6 +341,7 @@
       if (data.success) {
         username = user;
         localStorage.setItem('chat-username', username);
+        updateInputState();
         document.getElementById('auth-section').classList.add('hidden');
         document.getElementById('chat-section').classList.remove('hidden');
         document.getElementById('user-greeting').innerText = `Hello, ${username}`;
@@ -365,6 +384,7 @@
       document.getElementById('secret').value = '';
       document.getElementById('user-list').innerHTML = '';
       document.getElementById('room-name').innerHTML = '';
+      updateInputState();
     }
 
     async function joinRoom() {
@@ -426,6 +446,7 @@
         
         sessionStorage.setItem('chat-room', room);
         sessionStorage.setItem('chat-key', secretKey);
+        updateInputState();
         document.getElementById('room-name').innerHTML = room;
         data.messages.forEach(m => displayMessage(m.content, m.timestamp, m.username, false));
         encrypted_username = encryptMessage(username, secretKey);
@@ -595,6 +616,41 @@
       }
       
       return result;
+    }
+
+    //Disable Sending when a Room is not Joined
+    function updateInputState() {
+      const messageInput = document.getElementById('message-input');
+      const emojiBtn = document.getElementById('emoji-btn');
+      const sendBtn = document.getElementById('send-btn');
+
+      if (!room) {
+        // Disable inputs
+        messageInput.disabled = true;
+        emojiBtn.disabled = true;
+        sendBtn.disabled = true;
+
+        // Lock cursor
+        messageInput.style.cursor = 'not-allowed';
+        emojiBtn.style.cursor = 'not-allowed';
+        sendBtn.style.cursor = 'not-allowed';
+
+        // Ensure Send button does not have hover classes
+        sendBtn.classList.remove('hover:bg-green-500', 'hover:text-black');
+      } else {
+        // Enable inputs
+        messageInput.disabled = false;
+        emojiBtn.disabled = false;
+        sendBtn.disabled = false;
+
+        // Restore cursor
+        messageInput.style.cursor = 'text';
+        emojiBtn.style.cursor = 'pointer';
+        sendBtn.style.cursor = 'pointer';
+
+        // Restore hover classes
+        sendBtn.classList.add('hover:bg-green-500', 'hover:text-black');
+      }
     }
 
     // MATRIX RAIN ANIMATION
