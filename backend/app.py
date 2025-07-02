@@ -1,9 +1,9 @@
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, render_template
 from flask_cors import CORS
 from flask_socketio import SocketIO, join_room, leave_room, emit
 import sqlite3
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder='../frontend/templates', static_folder='../frontend/static')
 CORS(app)
 socketio = SocketIO(app, cors_allowed_origins="*")
 
@@ -78,7 +78,7 @@ def history(room):
 
 @app.route('/')
 def serve_index():
-    return send_from_directory('../frontend', 'index.html')
+    return render_template('index.html')
 
 rooms = {}
 
