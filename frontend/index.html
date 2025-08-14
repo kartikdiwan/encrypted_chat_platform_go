@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Encrypted Chat - Login</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/crypto-js@4.1.1/crypto-js.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+
+      @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+      body {
+        background-color: #000000;
+        color: #00FF00;
+        font-family: 'Courier New', monospace;
+      }
+      input, button {
+        background-color: #111111;
+        color: #00FF00;
+        border: 1px solid #00FF00;
+      }
+      input::placeholder {
+        color: #00FF00;
+      }
+      button:hover {
+        background-color: #00cc00;
+        color: #000;
+      }
+      #chat-box div {
+        color: #00FF00;
+      }
+      /* Matrix Rain Background */
+      #matrix-bg {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: -1;
+        background: black;
+        overflow: hidden;
+      }
+
+      canvas {
+        display: block;
+      }
+
+      /* Custom scrollbar styling */
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+
+      ::-webkit-scrollbar-track {
+        background: #0f0f0f; /* dark background */
+      }
+
+      ::-webkit-scrollbar-thumb {
+        background-color: #22c55e; /* Tailwind's green-500 */
+        border-radius: 4px;
+      }
+
+      ::-webkit-scrollbar-thumb:hover {
+        background-color: #16a34a; /* Tailwind's green-600 */
+      }
+
+      /* Glitch Effect */
+      @keyframes flicker {
+        0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+          opacity: 1;
+        }
+        20%, 24%, 55% {
+          opacity: 0.4;
+        }
+      }
+      .glitch {
+        text-shadow: 0 0 2px currentColor;
+        animation: flicker 2s infinite;
+      }
+
+      /* Typewriter effect */
+      @keyframes typing-multiline {
+        from {
+          max-height: 0;
+        }
+        to {
+          max-height: 1000px; /* Large enough to fit full message */
+        }
+      }
+
+      .typewriter {
+        display: block;
+        overflow: hidden;
+        animation: typing-multiline 1s steps(30, end);
+      }
+
+      /* Cursor blinking animation */
+
+      .terminal-cursor {
+        display: inline-block;
+        color: limegreen;
+        font-weight: bold;
+      }
+
+      input[type="text"],
+      input[type="password"],
+      textarea {
+        font-family: 'Courier New', monospace;
+        font-size: 1.1rem;
+        color: #00ff00;
+        background-color: black;
+        border: 1px solid #00ff00;
+        padding: 0.5rem;
+        border-radius: 0.25rem;
+        caret-color: #00ff00; /* Bright green caret */
+      }
+
+      input:focus,
+      textarea:focus {
+        outline: none;
+        box-shadow: 0 0 0 2px #00ff00;
+      }
+
+      /* Optional: selection style */
+      input::selection,
+      textarea::selection {
+        background: rgba(0, 255, 0, 0.3);
+      }
+
+    </style>
+  </head>
+  
+  <body class="h-screen w-screen m-0 p-0">
+    <audio id="notif-sound" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg" preload="auto"></audio>
+    <div id="matrix-bg">
+      <canvas id="matrix-canvas"></canvas>
+    </div>
+    <div class="h-screen w-screen flex flex-col">
+      <div id="auth-section" class="w-full max-w-md mx-auto mt-12 p-8 rounded border border-green-500 bg-black bg-opacity-80">
+        <form id="auth-form" onsubmit="return false;">
+          <h2 class="text-2xl font-bold mb-4 text-center" style="color:red">🔐 Encrypted Chat Login</h2>
+          <input type="text" id="auth-username" placeholder="Username" class="w-full mb-2 p-2 rounded" autocomplete="off">
+          <input type="password" id="auth-password" placeholder="Password" class="w-full mb-4 p-2 rounded" autocomplete="new-password">
+          <button onclick="login()" class="w-full py-2 rounded border-green-500 mb-2">Login</button>
+          <button onclick="register()" class="w-full py-2 rounded border-green-500">Register</button>
+        </form>
+        <p id="auth-message" class="text-center mt-4 text-sm text-red-400"></p>
+      </div>
+      <div id="chat-section" class="hidden flex flex-col flex-grow w-full h-full p-4">
+        <div id="top-pane" class="w-full p-2 bg-gray-800 bg-opacity-80">
+          <div class="flex justify-between items-center mb-2">
+            <span id="user-greeting" class="font-bold text-lg"></span>
+            <button onclick="logout(true)" class="py-2 px-4 rounded border border-red-500 text-red-400 hover:bg-red-500 hover:text-black whitespace-normal">Logout</button>
+          </div>
+    
+          <div class="flex space-x-2 mb-2">
+            <form id="room-form" onsubmit="return false;">
+              <input type="text" id="room" class="flex-1 p-2 rounded" placeholder="Enter room name" autocomplete="off">
+              <input type="password" id="secret" class="flex-1 p-2 rounded" placeholder="Shared secret key" autocomplete="new-password">
+              <button onclick="joinRoom()" class="py-2 px-4 rounded border border-green-500">Join</button>
+            </form>
+          </div>
+
+          <div class="text-sm mb-2">Room name: <span id="room-name" class="font-mono"></span></div>
+          <div class="text-sm mb-2">Active users: <span id="user-list" class="font-mono"></span></div>
+        </div>
+
+        <!-- Clear history button (initially hidden) -->
+        <div class="flex justify-end mb-1 hidden" id="clear-history-wrapper">
+          <button 
+            onclick="confirmClearHistory()" 
+            class="py-2 px-4 rounded border border-yellow-400 text-yellow-400 hover:bg-yellow-400 hover:text-black whitespace-normal text-sm">
+            🧹 Clear Chat History
+          </button>
+        </div>
+
+        <div id="chat-box" class="flex-1 rounded p-4 overflow-y-auto border border-green-500 mb-2"></div>
+  
+        <div class="flex items-end">
+          <textarea
+            id="message-input"
+            rows="1"
+            placeholder="Type message..."
+            class="flex-grow bg-black text-green-400 placeholder-green-600 p-2 border border-gray-600 rounded-l resize-none overflow-hidden font-mono"
+            style="max-height: 150px;"
+          ></textarea>
+          <button id="send-btn" class="px-4 rounded-r border border-green-500">Send</button>
+        </div>
+      </div>
+    </div>
+
+  <script>
+    const socket = io({
+      reconnection: true,
+      reconnectionAttempts: Infinity, // Retry forever
+      reconnectionDelay: 1000,        // Initial delay
+      reconnectionDelayMax: 5000,     // Max delay
+      timeout: 20000                  // Wait 20s before considering it timed out
+    });
+    let username = localStorage.getItem('chat-username') || "";
+    let secretKey = "";
+    let room = "";
+    let encrypted_username = "";
+
+    function padKey(key) {
+        const encoder = new TextEncoder();
+        const keyBytes = encoder.encode(key);
+        const padded = new Uint8Array(32);
+        padded.set(keyBytes.slice(0, 32));
+        return CryptoJS.lib.WordArray.create(padded);
+    }
+
+    function hashPassword(password, username) {
+      const salt = CryptoJS.SHA256(username).toString(); // derive salt from username
+      const key512Bits = CryptoJS.PBKDF2(password, salt, {
+        keySize: 512 / 32,
+        iterations: 100000,
+        hasher: CryptoJS.algo.SHA256
+      });
+      return key512Bits.toString(); // hex string
+    }
+
+    function encryptMessage(message, secret) {
+        const iv = CryptoJS.lib.WordArray.random(16);
+        const key = padKey(secret);
+        const encrypted = CryptoJS.AES.encrypt(message, key, {
+            iv: iv,
+            mode: CryptoJS.mode.CBC,
+            padding: CryptoJS.pad.Pkcs7
+        });
+        const combined = iv.concat(encrypted.ciphertext);
+        return CryptoJS.enc.Base64.stringify(combined);
+    }
+
+    function decryptMessage(ciphertextBase64, secret) {
+      try {
+        const rawData = CryptoJS.enc.Base64.parse(ciphertextBase64);
+        const iv = CryptoJS.lib.WordArray.create(rawData.words.slice(0, 4), 16);
+        const ciphertext = CryptoJS.lib.WordArray.create(rawData.words.slice(4), rawData.sigBytes - 16);
+        const key = padKey(secret);
+        const decrypted = CryptoJS.AES.decrypt({ ciphertext: ciphertext }, key, {
+            iv: iv,
+            mode: CryptoJS.mode.CBC,
+            padding: CryptoJS.pad.Pkcs7
+        });
+        return decrypted.toString(CryptoJS.enc.Utf8);
+      }
+      catch (e) {
+        console.error("Decryption failed:", e);
+        return null;
+      }
+    }
+
+    async function register() {
+      const user = document.getElementById('auth-username').value;
+      const rawPass = document.getElementById('auth-password').value;
+
+      // Password strength check: at least 1 uppercase, 1 number, 1 special character
+      const strongRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9])/;
+      if (!strongRegex.test(rawPass)) {
+        const authMsg = document.getElementById('auth-message');
+        authMsg.innerText = 'Password must include at least one uppercase letter, one number, and one special character.';
+        authMsg.classList.remove('text-green-400');
+        authMsg.classList.add('text-red-400');
+        return;
+      }
+
+      const pass = hashPassword(rawPass, user);
+      const res = await fetch('/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: user, password: pass })
+      });
+      const data = await res.json();
+      const authMsg = document.getElementById('auth-message');
+      const message = data.message || (data.success ? 'Registered successfully! Please login again.' : 'Error registering.');
+
+      authMsg.innerText = message;
+
+      if (data.success) {
+        authMsg.classList.remove('text-red-400');
+        authMsg.classList.add('text-green-400');
+      } else {
+        authMsg.classList.remove('text-green-400');
+        authMsg.classList.add('text-red-400');
+      }
+      document.getElementById('auth-username').value = '';
+      document.getElementById('auth-password').value = '';
+    }
+
+    async function login() {
+      const user = document.getElementById('auth-username').value;
+      const pass = hashPassword(document.getElementById('auth-password').value, user);
+      const res = await fetch('/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ username: user, password: pass })
+      });
+      const data = await res.json();
+      if (data.success) {
+        username = user;
+        localStorage.setItem('chat-username', username);
+        document.getElementById('auth-section').classList.add('hidden');
+        document.getElementById('chat-section').classList.remove('hidden');
+        document.getElementById('user-greeting').innerText = `Hello, ${username}`;
+      } else {
+        const authMsg = document.getElementById('auth-message');
+        authMsg.innerText = data.message;
+        authMsg.classList.remove('text-green-400');
+        authMsg.classList.add('text-red-400');
+      }
+      document.getElementById('auth-username').value = '';
+      document.getElementById('auth-password').value = '';
+    }
+
+    function logout(leave_flag) {
+      // Notify backend user is leaving
+      if (username && room && leave_flag) {
+        const currentRoom = room;
+        socket.emit('leave', { username: encrypted_username, room: currentRoom });
+      }
+
+      // Clear local/session storage
+      localStorage.removeItem('chat-username');
+      sessionStorage.removeItem('chat-room');
+      sessionStorage.removeItem('chat-key');
+
+      // Reset variables
+      username = "";
+      secretKey = "";
+      room = "";
+      usersInRoom = [];
+
+      // Reset UI
+      document.getElementById('chat-section').classList.add('hidden');
+      document.getElementById('auth-section').classList.remove('hidden');
+      document.getElementById('auth-message').innerText = '';
+      document.getElementById('chat-box').innerHTML = '';
+      document.getElementById('clear-history-wrapper').classList.add('hidden');
+      document.getElementById('room').value = '';
+      document.getElementById('secret').value = '';
+      document.getElementById('user-list').innerHTML = '';
+      document.getElementById('room-name').innerHTML = '';
+    }
+
+    async function joinRoom() {
+      room = document.getElementById('room').value;
+      secretKey = document.getElementById('secret').value;
+      const currentRoom = sessionStorage.getItem('chat-room');
+
+      if (!room || !secretKey) {
+        alert("Room and secret key are required!");
+        return;
+      }
+
+      if (currentRoom) {
+        socket.emit('leave', { username: encrypted_username, room: currentRoom });
+      }
+      
+      document.getElementById('chat-box').innerHTML = '';
+      document.getElementById('room-name').innerHTML = '';
+      document.getElementById('user-list').innerHTML = '';
+      document.getElementById('clear-history-wrapper').classList.add('hidden');
+      document.getElementById('room').value = '';
+      document.getElementById('secret').value = '';
+
+      try {
+
+        const res = await fetch(`/history/${room}`);
+        const data = await res.json();
+        temp = 'Fuck WA';
+        e = '';
+        //Check if key entered is correct
+        if(data.messages[0] != null){
+          try {
+            temp = decryptMessage(data.messages[0].content, secretKey);
+          } catch (e) {
+            temp = '';
+          }
+        }
+        if(temp == ''){
+          console.error("Decryption failed:", e);
+          alert("Failed to join room. Possibly wrong key.");
+          room = "";
+          secretKey = "";
+          return;
+        }
+
+        if(data.messages[0] == null)
+        {
+          rand_str = generateRandomString(12);
+          const msg = "You've successfully created a room! (For added security, a token is generated:"+ rand_str +" , you do not need to remember this)";
+          const system_username = "System("+rand_str+")";
+          const encrypted_msg = encryptMessage(msg, secretKey);
+          const encrypted_system_username = encryptMessage(system_username, secretKey);
+          const now = new Date();
+          const timestamp = now.toISOString();  // UTC format
+          encrypted_timestamp = encryptMessage(timestamp, secretKey);
+          socket.emit('message', { msg: encrypted_msg, username: encrypted_system_username, timestamp: encrypted_timestamp, room: room });
+        }
+        
+        sessionStorage.setItem('chat-room', room);
+        sessionStorage.setItem('chat-key', secretKey);
+        document.getElementById('room-name').innerHTML = room;
+        data.messages.forEach(m => displayMessage(m.content, m.timestamp, m.username, false));
+        encrypted_username = encryptMessage(username, secretKey);
+        socket.emit('join', {username: encrypted_username, room: room });
+        document.getElementById('clear-history-wrapper').classList.remove('hidden');
+      } catch (err) {
+        console.error("Error fetching history:", err);
+        alert("Error connecting to server.");
+      }
+    }
+
+    function hashColor(str) {
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        hash = str.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const hue = Math.abs(hash) % 360;
+      return `hsl(${hue}, 100%, 70%)`;
+    }
+
+    function displayMessage(msg, timestamp = new Date().toISOString(), sender = '', message_effect) {
+      const chatBox = document.getElementById('chat-box');
+      const div = document.createElement('div');
+      const decrypted_sender = decryptMessage(sender, secretKey);
+      if (decrypted_sender == username)
+        div.classList.add("mb-3", "p-3", "bg-blue-900", "rounded-lg", "shadow", "text-green-300", "max-w-3xl", "w-full", "font-mono");
+      else
+        div.classList.add("mb-3", "p-3", "bg-gray-900", "rounded-lg", "shadow", "text-green-300", "max-w-3xl", "w-full", "font-mono");
+      const color = hashColor(decrypted_sender || 'anonymous');
+      const decrypted_msg = decryptMessage(msg, secretKey);
+      const decrypted_timestamp_utc = decryptMessage(timestamp, secretKey);
+      const decrypted_timestamp = new Date(decrypted_timestamp_utc).toLocaleString();
+
+      div.innerHTML = `
+        <div class="flex justify-between mb-2">
+          <span class="text-sm font-bold" style="color: ${color}">${decrypted_sender}</span>
+          <span class="text-xs text-gray-400">${decrypted_timestamp}</span>
+        </div>
+        <div class="whitespace-pre-wrap break-words leading-snug typewriter" id="message-${decrypted_timestamp}"></div>
+      `;
+      
+      chatBox.appendChild(div);
+      const messageEl = div.querySelector('.typewriter');
+      setTimeout(() => {
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }, 0);
+      if(message_effect)
+      {
+        typeWriterEffect(messageEl, decrypted_msg);
+      }
+      else
+      {
+        decodeEffect(messageEl, decrypted_msg);
+      }
+    }
+
+    // Send Button Event
+    document.getElementById('send-btn').addEventListener('click', () => {
+      const msg = document.getElementById('message-input').value;
+      if (msg && room && secretKey) {
+        const encrypted_msg = encryptMessage(msg, secretKey);
+        const now = new Date();
+        const timestamp = now.toISOString();  // UTC format
+        encrypted_timestamp = encryptMessage(timestamp, secretKey);
+        socket.emit('message', { msg: encrypted_msg, username: encrypted_username, timestamp: encrypted_timestamp, room: room });
+        document.getElementById('message-input').value = '';
+      }
+    });
+
+    const messageInput = document.getElementById('message-input');
+    const sendBtn = document.getElementById('send-btn');
+
+    messageInput.addEventListener('input', () => {
+      messageInput.style.height = 'auto'; // reset first
+      messageInput.style.height = Math.min(messageInput.scrollHeight, 150) + 'px'; // cap at 150px
+    });
+
+    // Send with Enter key and new line with shift
+    messageInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById('send-btn').click();
+      }
+    });
+
+
+    //Socket Events
+
+    //Message Socket
+    socket.on('message', data => {
+      displayMessage(data.msg, data.timestamp, data.username, true);
+      const decrypted_username = decryptMessage(data.username, secretKey);
+      // Play notification sound only if message is not from current user
+      if (decrypted_username && decrypted_username !== username) {
+        const audio = document.getElementById('notif-sound');
+        if (audio) audio.play().catch(() => {}); // ignore autoplay restriction errors
+      }
+    });
+
+    //User List Socket
+    socket.on('user_list', data => {
+      const userListSpan = document.getElementById('user-list');
+      userListSpan.innerHTML = '';
+      data.users.forEach(user => {
+        const decrypted_user = decryptMessage(user, secretKey);
+        const color = hashColor(decrypted_user);
+        const userElement = document.createElement('span');
+        userElement.className = 'inline-flex items-center mr-2 mb-1 px-2 py-1 rounded bg-gray-800';
+        userElement.innerHTML = `
+          <span style="color: ${color}; font-size: 1em; margin-right: 4px;">●</span>
+          <span style="color: ${color}; font-family: 'Courier New', monospace;">${decrypted_user}</span>
+          `;
+        userListSpan.appendChild(userElement);
+      });
+    });
+
+    //Force Logout on Clear History
+    socket.on('force_logout', data => {
+      if (data.room === room) {  // Only if current user is in that room
+        alert('⚠️ Chat history was cleared. You have been logged out from the room.');
+        logout(true);
+      }
+    });
+
+    //User Reconnect
+    socket.on('reconnect', () => {
+      console.log('Reconnected to server');
+
+      if (encrypted_username && currentRoom) {
+        socket.emit('join', { username: encrypted_username, room: currentRoom });
+      }
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (encrypted_username && room && secretKey) {
+        logout(false);
+      }
+    });
+
+    window.addEventListener('load', () => {
+      // Clear login fields
+      document.getElementById('auth-username').value = '';
+      document.getElementById('auth-password').value = '';
+
+      // Clear room fields
+      document.getElementById('room').value = '';
+      document.getElementById('secret').value = '';
+    });
+
+    if (username) {
+      document.getElementById('auth-section').classList.add('hidden');
+      document.getElementById('chat-section').classList.remove('hidden');
+      document.getElementById('user-greeting').innerText = `Hello, ${username}`;
+    }
+
+    //Generate Random String
+    function generateRandomString(length) {
+      let result = '';
+      const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+      const charactersLength = characters.length;
+      
+      for (let i = 0; i < length; i++) {
+        result += characters.charAt(Math.floor(Math.random() * charactersLength));
+      }
+      
+      return result;
+    }
+
+    // MATRIX RAIN ANIMATION
+    const canvas = document.getElementById("matrix-canvas");
+    const ctx = canvas.getContext("2d");
+    canvas.height = window.innerHeight;
+    canvas.width = window.innerWidth;
+
+    let letters = Array(256).join(1).split('');
+    const fontSize = 14;
+
+    function drawMatrix() {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#0F0";
+      ctx.font = fontSize + "px Courier New";
+      letters.map((y_pos, index) => {
+        const text = String.fromCharCode(3e4 + Math.random() * 33);
+        const x_pos = index * fontSize;
+        ctx.fillText(text, x_pos, y_pos);
+        letters[index] = (y_pos > canvas.height + Math.random() * 1e4) ? 0 : y_pos + fontSize;
+      });
+    }
+
+    setInterval(drawMatrix, 50);
+
+    async function confirmClearHistory() {
+      if (!room) {
+        alert("You must join a room first.");
+        return;
+      }
+
+      const confirmDelete = confirm(`⚠️ Are you sure you want to clear chat history for room: "${room}"? This is an extreme measure! This cannot be undone and all users in the room will be Logged Off!.`);
+      if (!confirmDelete) return;
+
+      try {
+        const res = await fetch('/clear_history', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ room })
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          alert("✅ Chat history cleared.");
+          document.getElementById('chat-box').innerHTML = '';
+        } else {
+          alert("❌ Failed to clear history.");
+        }
+      } catch (err) {
+        console.error(err);
+        alert("❌ Error while clearing history.");
+      }
+    }
+
+    function typeWriterEffect(container, text, delay = 20) {
+      container.innerHTML = '';
+      let i = 0;
+
+      // Create and style the blinking cursor
+      const cursor = document.createElement('span');
+      cursor.className = 'terminal-cursor';
+      cursor.textContent = '█';
+      container.appendChild(cursor);
+
+      // Use requestAnimationFrame for smoother pacing
+      function typeChar() {
+        if (i < text.length) {
+          const char = text[i];
+          if (char === '\n') {
+            container.insertBefore(document.createElement('br'), cursor);
+          } else {
+            const span = document.createElement('span');
+            span.textContent = char === ' ' ? '\u00A0' : char;
+            container.insertBefore(span, cursor);
+          }
+
+          i++;
+          setTimeout(typeChar, delay);
+        } else {
+          // Remove the cursor after typing is done if you want
+          container.removeChild(cursor);
+        }
+      }
+
+      typeChar();
+    }
+
+    function decodeEffect(element, finalText, delay = 50) {
+      const chars = 'a̸̛̹̣͚̤̹̞̝͐́̉̍̊̍͑̀͆̆͑̕b̶̢̢̧̛͕̼͕͕̺̘̲͕͑̽̉͌̏̋̓̈͛́̔̍͘͝ͅc̸̦͓̞̜̗͇͕͈̉͑̈͒͑̔̈͆̈́͗͂d̵͇͓̘͎͇̘̼͂̈̆́̓͝ͅe̶̢̯̳͓̪̱͋̈̓̀͗́͌̿͌͂̋͝͝͝f̸̣̻̬̰̱̦̮͇͙̗̼̠̊̅̚͝g̶͓͍̱̩͚͓̳̭͉͍͉̼̈̏̀͑͑ḩ̶̯͇̼̱̣͚̙̺͔͈̫̭͎͔̃̇͌̎̂͘į̶̩͉̟̟̮̙̗͉̤̮͗̍̆̀͛j̶͇̠͓̣̙̭̐͋̔̒̄́̂̿̑̓̈́̇̿̈͘k̷̍́ͅl̶̢͖̤̱̘͇̻͔̦̮̄m̶̧̬̳̞̮͙̼̉̊͗͊͗̇̐͒̀̑̒̎͆͠ṋ̶̢̨̡͕͕̥͍̺̮͈̜̐̈̃͐́̉́͌̉̈̒̂o̸͚̞̩͓̤̥̮͕̣̣͎̲̗̿̔̈́́̍͐̉̀̉̓͑̃̾̓̚p̴̛̛̻̠̫͖̫̲̞̭͉̥͚̙̱̭̈́̄̆͗̐̆̓̿̽̈́͜q̶̛͉̹̙̞̞͉̅̏̈́͊́̽̇͝ṙ̴̭͈̠̬̱͆̏̃̇͆̿̚͘͝s̴̢̱̦̙̲̝̰̮̺̗͓͎͍̞̣̆̈́̾͒͋̀͐̔̅̚͠t̵̢͕̯͈͔̟͖̬̅̊̏͊͘͜͠͠͝u̷̢̡̬͖̩͔͕̯̣̤̺̜̯͒̓͌̍̏̀͋̀̚͜v̸̛̛̱̐͂̔ẘ̷̘̜̼͉̅͝x̴̠̠͕̎̇͗̚y̸̡̨͎͓̜͙͎̤̲̩̘̖̽̽̋̎́̊̾̅̾͘͠͠z̷͈̣̟̔͑̅͝Ȁ̴̗̗͘B̵̛̳̤̰͚̺̬̖̝̞̳̦͍͓͉̾̅̀̕͠C̴̺̑̆̊̉͋͑́̎͛́̈́D̴̙̼̲̺̫͖̖̬͔̯̹͑E̶̡̢̢̲̜̩̙͔͉̘̺̰̱̗̊͊̄̅̐̓̂ͅF̶̳͉̮̤͉͍͚̮͓̣̀̉͝G̷̱͉̰̼͚̞̦̺͊̆̇̿̓̃͛̚̕͝ͅḨ̸̧͓̖̜̣̳̹̮͖̫̣̥̌͂͒͑̾͆͆̈́̐̅̃͌̓̃͜͝ͅỊ̷̛̣̳̻̦͚̩̣́̀̀̕͘J̵͓͈͉͓̰͊́̄̇̾̅̐͝K̶̡̟̗̻̬̳͖̼̠̬̰̠̮̅̇̿̎̒̋͆͂̆̾͑̂̕̚͜͜͝L̸͚̱̉̚M̶̼̰̖̟͉̣̼͙̻̩͇͚͍͓̗͘͝N̵̢͈̠͖͙͛͐̀͐̚O̶̠̥͕̻̩͖̼̩̞̓̐͐̓̍̏̽̆͋̏̏͝P̶̙̫̭͈̖̩͈͚̲̘̞̣͆̋͘ͅQ̶̡̢̢̨̣͙̪̥̹̉̓̅͌͒͂͊̽̉̒̋́̀̕͝R̶̡̺̭͇̱̮͉͌́͌̓͒̿͆̉̄̒͝S̵̳̘͔͈̰̭̹͋̂̐̀̅̈́̉͝͝T̸̢̫̦̬̻̣͚͇̰̅͐̅̽̍̃͘Ů̸͙̠̪͚͂͐͐̇͐̾̍̔͘͝V̵̺͔̆̈́͐̀̀̀̐̀̔̑͝͝͠ͅW̸̢̛̘̦͕͚̣̤̮̞͖̹̥̍̿̈̈̄̈̍͆̋͑͝͠X̵̛̘͗̈́̒̈̈́̓͑͌̂̽̒̽Ỷ̷̢̳̫̭̲͇͙̗̦̏̐Z̵̢͙̞̭͉͒͆1̵̧̻̲̻̪̺̳̩̳̞̥͔̑̀͌̍̒̌̐̀̕͘ͅ2̷̧̛͎̤̫͛̉͋̓͗̆̓͌̒̚͠3̴̦̝̱͇̬̱̤̙̉4̵̢̙̲̮̟͚̰̜̋̎͜5̷̨̦͚̼̮͈̃̓̓̊6̵͉̲̙̉̋̑̈̔͐̈̀͐͂͝͝7̷̢̯͍̤̦͍̲͎̤̲͕͋͊͐̄̍̀͌̅̈́̇̕͝ͅ8̸̢͎͖̝̺͖̿̐̅̽̈́̌̾̍̋͗̃͗̄̚͘9̷̨̫̼̪̳̰͈̞̭̦͇̂͒̀͒̀͆̌͛͆̿̈́̚͘̕͠0̶̛͖̘̦̖̞̲̟̠̽̈́̽̐͌̂̓̾̃̓͗̕͜a̵b̷c̶d̵e̶f̵g̷h̸i̷j̶k̴l̷m̶n̶o̸p̷q̶r̶s̸t̵u̴v̸w̵x̸y̴z̷A̸B̴C̸D̵E̷F̷G̴H̶I̶J̸K̵L̸M̴N̶O̷P̴Q̴R̶S̷T̷U̷V̷W̶X̵Y̸Z̷1̵2̶3̷4̷5̴6̴7̷8̶9̵0̷';
+      let iterations = finalText.length;
+      let current = Array.from(finalText).map(() => chars[Math.floor(Math.random() * chars.length)]);
+
+      function update() {
+        element.textContent = current.join('');
+        let done = true;
+        for (let i = 0; i < finalText.length; i++) {
+          if (current[i] !== finalText[i]) {
+            done = false;
+            if (Math.random() < 0.15) current[i] = finalText[i];
+            else current[i] = chars[Math.floor(Math.random() * chars.length)];
+          }
+        }
+        if (!done) setTimeout(update, delay);
+        else element.textContent = finalText; // ensure exact match at end
+      }
+
+      update();
+    }
+  </script>
+</body>
+</html>
